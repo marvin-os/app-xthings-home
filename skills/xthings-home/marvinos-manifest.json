@@ -1,0 +1,215 @@
+{
+  "name": "xthings-home",
+  "version": "0.1.0",
+  "description": "Xthings Home / U-tec ULTRALOQ smart locks via the U Home OpenAPI (single endpoint POST https://api.u-tec.com/action, JSON envelope {header{namespace,name,messageId,payloadVersion}, payload}). Reads: account (Uhome.User Get), device discovery (Uhome.Device Discovery), lock state / mode / door sensor / battery / online (Uhome.Device Query), PIN-code users on a lock (st.lockUser list/get). Writes only on an explicit user request (--allow-write; lock / unlock / setMode / delete-user also --confirm): lock, unlock, set working mode (normal | passage | locked), add / update / delete PIN-code users with date, weekday, time-of-day and use-count schedules, register a notification webhook URL, generic capability command passthrough (dimmers / switches). Cloud-only; no event log (who unlocked when) is exposed by the API; locks paired through the Ultraloq Bridge UB01 do not appear. Auth: OAuth2 access token (the user's own OpenAPI client, scope openapi) injected on the wire by mbx-proxy as Authorization: Bearer; the CLI sends Authorization: Bearer proxy-internal.",
+  "author": {
+    "type": "global",
+    "id": "marvinos",
+    "name": "MarvinOS"
+  },
+  "publishedAt": "2026-12-24T00:00:00Z",
+  "requires": {
+    "apis": [
+      "api.u-tec.com"
+    ],
+    "bins": [
+      "node"
+    ]
+  },
+  "install": [],
+  "setup": {
+    "secrets": [
+      {
+        "name": "xthingshome-client-id",
+        "description": "Advanced / refresh-token method only — the OpenAPI Client ID (connection field clientId) from the Xthings Home app → My Account → OpenAPI. Non-sensitive; sent by mbx-proxy as client_id to POST https://oauth.u-tec.com/token (grant_type=refresh_token) only. Never injected on API calls. Not used by the primary oauth2 method (that one uses the app:xthingshome:oauth:xthingshome:* client/token secrets).",
+        "required": false,
+        "openclawDummyValue": "proxy-internal"
+      },
+      {
+        "name": "xthingshome-client-secret",
+        "description": "Advanced / refresh-token method only — the OpenAPI Client Secret (connection field clientSecret) from the Xthings Home app → My Account → OpenAPI. Sent by mbx-proxy as client_secret to POST https://oauth.u-tec.com/token only; never on API calls, never visible to the agent.",
+        "required": false,
+        "openclawDummyValue": "proxy-internal"
+      },
+      {
+        "name": "xthingshome-refresh-token",
+        "description": "Advanced / refresh-token method only — the OAuth2 refresh token (connection field refreshToken) obtained once on the user's own machine with `node skills/xthings-home/xthings-home.js auth-helper --client-id … --client-secret … --redirect-uri http://localhost:8765/callback`. mbx-proxy POSTs grant_type=refresh_token&refresh_token=…&client_id=…&client_secret=… to https://oauth.u-tec.com/token, reads data.access_token / data.expires_in from the wrapped response, caches the access token per credential (refreshed 300 s before expiry, once more on a 401) and injects Authorization: Bearer <token> on outbound HTTPS to api.u-tec.com. The refresh token and the access token never reach the agent. Caveat: if U-tec rotates the refresh token on use, this method needs a Reconnect when the cached access token expires — prefer the oauth2 method.",
+        "required": false,
+        "openclawDummyValue": "proxy-internal"
+      }
+    ],
+    "oauth": [
+      {
+        "name": "xthingshome",
+        "provider": "xthingshome",
+        "description": "Xthings Home (U-tec U Home OpenAPI) OAuth2 authorization-code client — the primary way to connect. There is NO MarvinOS-platform client: every connection uses the user's own free OpenAPI client created in the Xthings Home app (My Account → OpenAPI → Activate), so clientResolution.marvinosDefault is false and a user (or org admin) uploads Client ID + Client Secret on the App page before Connect. Scope openapi. Refresh tokens stay vaulted; the skill-OAuth broker mints access tokens and mbx-proxy injects Authorization: Bearer <token> on outbound HTTPS to api.u-tec.com. Provider endpoints are in providerConfig (the broker must register provider xthingshome — see FOLLOW-UPS.md).",
+        "scopes": [
+          "openapi"
+        ],
+        "clientResolution": {
+          "marvinosDefault": false,
+          "allowOrgOverride": true,
+          "allowUserOverride": true
+        },
+        "credentialSetupGuide": {
+          "url": "https://doc.api.u-tec.com/",
+          "steps": [
+            "Update the Xthings Home app (formerly U home / U-tec) to version 3.5.5 or newer and sign in with the account that owns the locks.",
+            "In the app open My Account → OpenAPI and tap Activate; choose the role and tick the devices (locks) Marvin may see and control.",
+            "Set the Redirect URI to the Authorization callback URL shown on the Xthings Home App page in MarvinOS (Connect → use my own OAuth client) — it must match exactly.",
+            "Copy the Client ID and the Client Secret the app shows (support: developer@xthings.com).",
+            "Paste the Client ID and Client Secret into the fields below (they are vaulted and never shown again), then click Connect and approve the openapi scope in the U-tec sign-in page."
+          ]
+        },
+        "providerConfig": {
+          "note": "OAuth2 authorization-code provider endpoints for the skill-OAuth broker. The precedents (dropbox-sign, github, shopify) declare no endpoints in the bundle — providers are registered in core — so this object is informational until core registers provider xthingshome (FOLLOW-UPS.md).",
+          "authorizeUrl": "https://oauth.u-tec.com/authorize",
+          "authorizeParams": {
+            "response_type": "code",
+            "scope": "openapi"
+          },
+          "tokenUrl": "https://oauth.u-tec.com/token",
+          "tokenRequest": "POST form-encoded: grant_type=authorization_code&code={{code}}&client_id={{client_id}}&client_secret={{client_secret}}&redirect_uri={{redirect_uri}}",
+          "refreshRequest": "POST form-encoded: grant_type=refresh_token&refresh_token={{refresh_token}}&client_id={{client_id}}&client_secret={{client_secret}}",
+          "tokenResponseWrapped": true,
+          "tokenPath": "data.access_token",
+          "refreshTokenPath": "data.refresh_token",
+          "expiresInPath": "data.expires_in",
+          "tokenTypePath": "data.token_type",
+          "scopePath": "data.scope",
+          "refreshTokenMayRotate": true,
+          "callbackCodeParam": "code",
+          "callbackCodeParamAlternate": "authorization_code",
+          "doNotSendClientSecretOnAuthorize": true
+        },
+        "required": false,
+        "openclawDummyValue": "proxy-internal"
+      }
+    ]
+  },
+  "routes": [
+    {
+      "group": "U Home OpenAPI (OAuth2 — sign in with Xthings Home)",
+      "description": "U Home OpenAPI: ONE endpoint, POST https://api.u-tec.com/action, JSON body {header: {namespace, name, messageId (uuid v4), payloadVersion: \"1\"}, payload: {…}}. The response mirrors the header and carries payload; errors are USUALLY HTTP 200 with payload.error {code, message} (INVALID_TOKEN = auth) or a top-level {code, message} — and per-device errors under payload.devices[].error (DEVICE_OFFLINE …). Namespaces: Uhome.User (Get, Logout), Uhome.Configure (Set — notification webhook), Uhome.Device (Discovery, Query, Command). Commands are capability-based: st.lock lock|unlock|setMode{mode 0 normal|1 passage|2 locked}, st.lockUser list|get{id}|add{user}|update{user}|delete{id}, st.switch on|off, st.switchLevel setLevel{level}. Writes answer st.deferredResponse {seconds} — re-Query after that delay. Auth: OAuth2 access token (scope openapi) from the user's own OpenAPI client, injected by mbx-proxy; the CLI sends Authorization: Bearer proxy-internal. xthings-home commands: `me`, `devices`, `status`, `users`, `user`, and the gated writes `lock`, `unlock`, `mode`, `add-user`, `update-user`, `delete-user`, `webhook set`, `command`.",
+      "baseUrl": "https://api.u-tec.com",
+      "auth": {
+        "type": "oauth",
+        "description": "OAuth2 access token (authorization-code flow, scope openapi, provider xthingshome) vaulted as app:xthingshome:oauth:xthingshome:token. mbx-proxy injects Authorization: Bearer <token> on outbound HTTPS to api.u-tec.com; the CLI sends Authorization: Bearer proxy-internal on every call. 401 or a 200 envelope with payload.error.code INVALID_TOKEN = token expired/revoked → Reconnect on the App page.",
+        "provider": "xthingshome",
+        "oauthName": "xthingshome",
+        "headerName": "Authorization",
+        "template": "Bearer {{secret}}",
+        "secretName": "app:xthingshome:oauth:xthingshome:token",
+        "resolveOrder": [
+          "user",
+          "organization"
+        ]
+      },
+      "endpoints": [
+        { "method": "POST", "path": "/action", "description": "READ-ONLY POST: Uhome.User / Get — the connected account: payload.user {id, first_name, last_name}. Body {header:{namespace:\"Uhome.User\",name:\"Get\",messageId,payloadVersion:\"1\"},payload:{}}. Cheapest call to prove the connection works (the recipe's test probe). CLI `me`." },
+        { "method": "POST", "path": "/action", "description": "READ-ONLY POST: Uhome.Device / Discovery — every device the OpenAPI client was granted: payload.devices[] {id (MAC), name, category (SmartLock|SmartPlug|SmartSwitch|Light), handleType (utec-lock|utec-lock-sensor|utec-dimmer|utec-switch|utec-light-rgbaw-br), deviceInfo{manufacturer, model, hwVersion}, capabilities?[], attributes?}. Locks paired through the Ultraloq Bridge UB01 are NOT listed. CLI `devices`." },
+        { "method": "POST", "path": "/action", "description": "READ-ONLY POST: Uhome.Device / Query — real-time state of the given devices: payload {devices:[{id}]} → payload.devices[].states[] {capability, name, value}: st.lock lockState (Locked|Unlocked|Jammed|Unknown) + lockMode (0 normal|1 passage|2 locked), st.doorSensor sensorState/doorState (Open|Closed|Unknown), st.batteryLevel level (1-5, not %), st.healthCheck status (Online|Offline). Poll no faster than every 10 s. CLI `status`." },
+        { "method": "POST", "path": "/action", "description": "READ-ONLY POST: Uhome.Device / Command st.lockUser list|get — PIN-code users on a lock: payload {devices:[{id, command:{capability:\"st.lockUser\", name:\"list\"}}]} → payload.devices[].users[] {id, name, type (0 normal|1 owner|2 temporary|3 admin), status, sync_status, daterange?, weeks?, timerange?, limit?}; get takes arguments {id}. Reads only, despite the Command name. CLI `users`, `user`." },
+        { "method": "POST", "path": "/action", "description": "WRITE: Uhome.Device / Command st.lock lock|unlock — physically lock or unlock a door. payload {devices:[{id, command:{capability:\"st.lock\", name:\"lock\"|\"unlock\"}}]}; answers st.deferredResponse {seconds} (async; re-Query after the delay). An offline lock answers payload.devices[].error DEVICE_OFFLINE and the command is NOT replayed when it reconnects. Physical-world action — CLI requires --allow-write AND --confirm." },
+        { "method": "POST", "path": "/action", "description": "WRITE: Uhome.Device / Command st.lock setMode — set the lock's working mode: arguments {mode: 0 normal | 1 passage (stays unlocked) | 2 locked (stays locked)}. Passage mode leaves the door open to anyone — physical-world action — CLI `mode` requires --allow-write AND --confirm." },
+        { "method": "POST", "path": "/action", "description": "WRITE: Uhome.Device / Command st.lockUser add|update — create or change a PIN-code user on the lock: arguments {user:{id? (update), name, type (0 normal|2 temporary|3 admin), password (4-8 digit PIN, sent as a STRING to keep leading zeros), daterange? [\"YYYY-MM-DD HH:mm\",\"YYYY-MM-DD HH:mm\"], weeks? [0 Sunday … 6 Saturday], timerange? [\"HH:mm\",\"HH:mm\"], limit? (uses; 0/absent = unlimited)}}. Answers st.deferredResponse. CLI `add-user` / `update-user` require --allow-write." },
+        { "method": "POST", "path": "/action", "description": "WRITE: Uhome.Device / Command st.lockUser delete — remove a PIN-code user from the lock: arguments {id}. Irreversible (the PIN stops working). CLI `delete-user` requires --allow-write AND --confirm." },
+        { "method": "POST", "path": "/action", "description": "WRITE: Uhome.Configure / Set — register the notification (webhook) URL U-tec pushes device state changes to: payload {configure:{notification:{access_token, url}}} (http:// or https:// with a CA-signed certificate; the access_token is the bearer U-tec will present to your URL). Webhooks carry state changes only and are reported unreliable — poll `status` as the backstop. CLI `webhook set` requires --allow-write." },
+        { "method": "POST", "path": "/action", "description": "WRITE: Uhome.Device / Command (generic) — any capability command passthrough for non-lock devices: st.switch on|off, st.switchLevel setLevel {level 0-100}, or st.lock / st.lockUser commands with explicit arguments. CLI `command <deviceId> --capability st.x --name y [--args '{json}']` requires --allow-write (and --confirm when the capability is st.lock or the command is delete)." },
+        { "method": "POST", "path": "/action", "description": "WRITE: Uhome.User / Logout — unlink the current account from the OpenAPI client (invalidates the token). Not exposed by the CLI; reconnect on the App page instead." }
+      ]
+    },
+    {
+      "group": "U Home OpenAPI (advanced — refresh token exchanged by mbx-proxy)",
+      "description": "Same single endpoint POST https://api.u-tec.com/action and the same xthings-home commands as the OAuth2 route, for connections made with the advanced / refresh-token method (Client ID + Client Secret + refresh token saved as connection fields). mbx-proxy performs grant_type=refresh_token at https://oauth.u-tec.com/token at call time, caches data.access_token until data.expires_in minus 300 s and injects Authorization: Bearer <token>; the CLI still sends Authorization: Bearer proxy-internal. Use only when the oauth2 method is unavailable (no broker provider for xthingshome yet, or a headless setup).",
+      "baseUrl": "https://api.u-tec.com",
+      "auth": {
+        "type": "loginExchange",
+        "description": "OAuth2 refresh_token grant performed by mbx-proxy: the vaulted xthingshome-client-id + xthingshome-client-secret + xthingshome-refresh-token are POSTed form-encoded (grant_type=refresh_token&refresh_token=…&client_id=…&client_secret=…) to https://oauth.u-tec.com/token; the response is WRAPPED — {code, message, data:{access_token, refresh_token, expires_in, token_type, scope}} — so the token is read at data.access_token and its lifetime at data.expires_in; cached per credential, refreshed 300 s before expiry and once on an upstream 401, injected as Authorization: Bearer. If U-tec rotates the refresh token on use, the vaulted one eventually stops working and the user must Reconnect (re-run auth-helper) — the oauth2 method is preferred. Resolved user → organization.",
+        "headerName": "Authorization",
+        "resolveOrder": [
+          "user",
+          "organization"
+        ],
+        "loginExchange": {
+          "grant": "custom",
+          "tokenUrl": "https://oauth.u-tec.com/token",
+          "method": "POST",
+          "bodyFormat": "form",
+          "bodyTemplate": {
+            "grant_type": "refresh_token",
+            "refresh_token": "{{refreshToken}}",
+            "client_id": "{{clientId}}",
+            "client_secret": "{{clientSecret}}"
+          },
+          "fields": {
+            "clientId": "xthingshome-client-id",
+            "clientSecret": "xthingshome-client-secret",
+            "refreshToken": "xthingshome-refresh-token"
+          },
+          "tokenPath": "data.access_token",
+          "expiresInPath": "data.expires_in",
+          "expiresInUnit": "seconds",
+          "defaultTtlSeconds": 3600,
+          "refreshSkewSeconds": 300,
+          "badCredentials": {
+            "status": [
+              400,
+              401,
+              403
+            ]
+          }
+        }
+      },
+      "endpoints": [
+        { "method": "POST", "path": "/action", "description": "READ-ONLY POST: Uhome.User Get / Uhome.Device Discovery / Uhome.Device Query / st.lockUser list|get — identical to the OAuth2 route (CLI `me`, `devices`, `status`, `users`, `user`)." },
+        { "method": "POST", "path": "/action", "description": "WRITE: Uhome.Device Command st.lock lock|unlock|setMode, st.lockUser add|update|delete, Uhome.Configure Set (webhook), generic capability command — identical to the OAuth2 route and gated the same way (--allow-write; --confirm for lock / unlock / mode / delete-user)." }
+      ]
+    }
+  ],
+  "requiredConnections": [
+    {
+      "requirementSlug": "oauth",
+      "displayName": "Xthings Home sign-in (your own OpenAPI client)",
+      "description": "OAuth 2.0 authorization-code connection to the U Home OpenAPI (scope openapi). Each user activates OpenAPI in the Xthings Home app (My Account → OpenAPI → Activate, set the Redirect URI to the MarvinOS callback), uploads the Client ID + Client Secret on the App page, then clicks Connect. The access token is injected by mbx-proxy as Authorization: Bearer <token> on outbound HTTPS to api.u-tec.com; the agent never sees it. Preferred method.",
+      "connectionAuthenticationType": "oauth2",
+      "providerKey": "xthingshome",
+      "fieldShape": {
+        "fields": []
+      },
+      "required": false
+    },
+    {
+      "requirementSlug": "api-key",
+      "displayName": "Xthings Home advanced (Client ID + Secret + refresh token)",
+      "description": "Fallback when the sign-in flow is not available: the OpenAPI Client ID, Client Secret and a refresh token obtained once on your own machine with `node skills/xthings-home/xthings-home.js auth-helper`. MarvinOS vaults all three and exchanges the refresh token for an access token (POST https://oauth.u-tec.com/token, grant_type=refresh_token) at call time; the secret, the refresh token and the access token are never visible to the agent.",
+      "connectionAuthenticationType": "api_key",
+      "providerKey": "xthingshome",
+      "fieldShape": {
+        "fields": [
+          {
+            "name": "clientId",
+            "label": "OpenAPI Client ID",
+            "required": true,
+            "sensitive": false
+          },
+          {
+            "name": "clientSecret",
+            "label": "OpenAPI Client Secret",
+            "required": true,
+            "sensitive": true,
+            "secretName": "xthingshome-client-secret"
+          },
+          {
+            "name": "refreshToken",
+            "label": "Refresh token",
+            "required": true,
+            "sensitive": true,
+            "secretName": "xthingshome-refresh-token"
+          }
+        ]
+      },
+      "required": false
+    }
+  ]
+}

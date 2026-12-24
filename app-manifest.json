@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 2,
+  "slug": "xthingshome",
+  "name": "Xthings Home (U-tec ULTRALOQ)",
+  "description": "Connect U-tec ULTRALOQ smart locks managed in the Xthings Home app (formerly U home / U-tec) through the U Home OpenAPI: list locks and their state (locked / unlocked / jammed, door open / closed, battery, online), lock / unlock / set the working mode on explicit request, and manage the lock's PIN-code users with date, weekday, time-of-day and use-count schedules. Cloud-only, every user brings their own free OpenAPI client from the Xthings Home app.",
+  "version": "0.1.0",
+  "category": "INTEGRATION",
+  "kind": "integration",
+  "logoUrl": "https://www.google.com/s2/favicons?domain=xthings.com&sz=64",
+  "isPublished": true,
+  "isActive": true,
+  "allowedAuthModes": [
+    "shared",
+    "per_user"
+  ],
+  "defaultAuthMode": "per_user",
+  "ownerOrg": {
+    "slug": "xthingshome",
+    "name": "Xthings Home (U-tec)",
+    "description": "Xthings Home / U-tec (ULTRALOQ) — seeded provider organization for the Xthings Home App bundle.",
+    "logoUrl": "https://www.google.com/s2/favicons?domain=xthings.com&sz=64",
+    "isPublic": true,
+    "isActive": true
+  },
+  "skills": [
+    {
+      "name": "xthings-home",
+      "enabledByDefault": false,
+      "tags": [
+        "integration",
+        "access-control",
+        "smart-lock",
+        "doors",
+        "security",
+        "ultraloq",
+        "u-tec",
+        "xthings"
+      ]
+    }
+  ],
+  "authenticationMethods": [
+    {
+      "type": "OAuth",
+      "provider": "xthingshome",
+      "description": "Sign in with Xthings Home using your own U Home OpenAPI client (Xthings Home app → My Account → OpenAPI → Activate; copy Client ID + Client Secret, set the Redirect URI to the MarvinOS callback). OAuth2 authorization-code, scope openapi; the access token is sent as Authorization: Bearer <token> to https://api.u-tec.com/action."
+    },
+    {
+      "type": "API_KEY",
+      "secretName": "xthingshome-refresh-token",
+      "description": "Advanced / fallback: your OpenAPI Client ID, Client Secret and a refresh token obtained once on your own machine with `node skills/xthings-home/xthings-home.js auth-helper`. mbx-proxy exchanges the refresh token for an access token (grant_type=refresh_token at https://oauth.u-tec.com/token) and injects Authorization: Bearer <token>."
+    }
+  ],
+  "dataSources": []
+}

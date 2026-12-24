@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "handEdited": true,
+  "providerKey": "xthingshome",
+  "displayName": "Xthings Home (U-tec ULTRALOQ)",
+  "docsUrl": "https://doc.api.u-tec.com/",
+  "methods": [
+    {
+      "id": "oauth",
+      "authType": "oauth2",
+      "audience": "member",
+      "label": "Sign in with Xthings Home (your own OpenAPI client)",
+      "prerequisites": [
+        {
+          "id": "own-openapi-client",
+          "audience": "member",
+          "tier": "user",
+          "summary": "U-tec issues OpenAPI credentials per user, free, from inside the Xthings Home app — there is no MarvinOS-wide client. Activate OpenAPI in the app, point its Redirect URI at the MarvinOS callback and upload the Client ID + Client Secret on the App page before clicking Connect. Only locks with their own Wi-Fi (U-Bolt WiFi / Pro WiFi, Bolt-F, Latch, U-Tec Lever WiFi …) are exposed; locks paired through the Ultraloq Bridge UB01 or Air Portal are NOT visible to the OpenAPI.",
+          "where": "Xthings Home app (v3.5.5+) → My Account → OpenAPI",
+          "steps": [
+            "Update the Xthings Home app (formerly U home / U-tec) to 3.5.5 or newer and sign in with the account that owns the locks",
+            "In MarvinOS open the Xthings Home App page → Connect → \"use my own OAuth client\" and copy the Authorization callback URL it shows",
+            "In the app go to My Account → OpenAPI → Activate; choose the role and tick the devices (locks) Marvin may see and control",
+            "Set the Redirect URI to the callback URL copied in step 2 (it must match exactly) and save",
+            "Copy the Client ID and Client Secret the app shows (support: developer@xthings.com), paste them into the Client ID / Client secret fields on the MarvinOS App page and Save"
+          ],
+          "fields": [
+            {
+              "name": "client_id",
+              "label": "Client ID",
+              "sensitive": false,
+              "required": true,
+              "where": "Xthings Home app → My Account → OpenAPI → Client ID"
+            },
+            {
+              "name": "client_secret",
+              "label": "Client secret",
+              "sensitive": true,
+              "required": true,
+              "where": "Xthings Home app → My Account → OpenAPI → Client Secret"
+            }
+          ]
+        }
+      ],
+      "steps": [
+        "Open the Xthings Home App page in MarvinOS and click Connect (after uploading your own OpenAPI Client ID + Client Secret — see the prerequisite)",
+        "Sign in to U-tec / Xthings Home in the popup and approve the openapi scope",
+        "Back in MarvinOS press Test — it calls POST https://api.u-tec.com/action with Uhome.User Get and expects your account in payload.user",
+        "Run `xthings-home devices`: if a lock is missing it is paired through the Ultraloq Bridge UB01 / Air Portal, which the OpenAPI does not expose"
+      ],
+      "scopes": [
+        "openapi"
+      ],
+      "connectedAs": "Xthings Home account (first + last name)",
+      "reconnect": "oauth",
+      "test": {
+        "method": "POST",
+        "path": "/action",
+        "baseUrl": "https://api.u-tec.com",
+        "expect": {
+          "status": 200,
+          "note": "POST https://api.u-tec.com/action with Authorization: Bearer <token> and JSON body {\"header\":{\"namespace\":\"Uhome.User\",\"name\":\"Get\",\"messageId\":\"<uuid v4>\",\"payloadVersion\":\"1\"},\"payload\":{}} answers 200 with payload.user {id, first_name, last_name} (connectedAs would be $.payload.user.first_name). The recipe test slot carries no body, so the probe is performed by the skill (`xthings-home me`), not a generic GET probe. 401 or a 200 body with payload.error.code INVALID_TOKEN = token expired/revoked → Reconnect; 400/405 = the probe was sent without the JSON envelope."
+        }
+      }
+    },
+    {
+      "id": "api-key",
+      "authType": "api_key",
+      "audience": "member",
+      "label": "Advanced — Client ID + Client Secret + refresh token (no sign-in popup)",
+      "steps": [
+        "Use this only if the Sign-in method is unavailable. Activate OpenAPI in the Xthings Home app (v3.5.5+ → My Account → OpenAPI → Activate, choose role + devices) and set the Redirect URI to http://localhost:8765/callback; copy the Client ID and Client Secret",
+        "On YOUR OWN computer (never in the MarvinOS sandbox) with Node 18+ and this bundle checked out, run: node skills/xthings-home/xthings-home.js auth-helper --client-id <id> --client-secret <secret> --redirect-uri http://localhost:8765/callback",
+        "Open the authorize URL it prints, sign in to U-tec and approve; the helper receives the code on localhost, exchanges it and prints the refresh token once with the line \"paste this into the Connect form\"",
+        "Open the Xthings Home App page in MarvinOS → Connect → Advanced, paste the Client ID, Client Secret and the refresh token, then Save — MarvinOS vaults all three and exchanges the refresh token for an access token on every run (grant_type=refresh_token at https://oauth.u-tec.com/token); Marvin never sees them",
+        "If U-tec rotates the refresh token on use, the saved one eventually stops working: re-run auth-helper and Reconnect. Prefer the Sign-in method when it is available"
+      ],
+      "fields": [
+        {
+          "name": "clientId",
+          "label": "OpenAPI Client ID",
+          "sensitive": false,
+          "required": true,
+          "where": "Xthings Home app → My Account → OpenAPI → Client ID.",
+          "format": "^\\s*[A-Za-z0-9._~-]{8,128}\\s*$",
+          "helper": "Sent as client_id to POST https://oauth.u-tec.com/token only; never on API calls.",
+          "placeholder": "your OpenAPI Client ID"
+        },
+        {
+          "name": "clientSecret",
+          "label": "OpenAPI Client Secret",
+          "sensitive": true,
+          "required": true,
+          "where": "Xthings Home app → My Account → OpenAPI → Client Secret.",
+          "format": "^\\s*\\S{8,256}\\s*$",
+          "helper": "Sent as client_secret to POST https://oauth.u-tec.com/token only; never on API calls, never visible to Marvin.",
+          "placeholder": "your OpenAPI Client Secret"
+        },
+        {
+          "name": "refreshToken",
+          "label": "Refresh token",
+          "sensitive": true,
+          "required": true,
+          "where": "Printed once by `node skills/xthings-home/xthings-home.js auth-helper …` on your own machine (the line \"paste this into the Connect form\").",
+          "format": "^\\s*\\S{16,2048}\\s*$",
+          "helper": "Exchanged by the platform for a short-lived access token (grant_type=refresh_token) and refreshed automatically before it expires. If U-tec rotates refresh tokens, re-run auth-helper and Reconnect when calls start failing with INVALID_TOKEN.",
+          "placeholder": "paste the refresh token from auth-helper"
+        }
+      ],
+      "reconnect": "api_key",
+      "tokenExchange": {
+        "grant": "custom",
+        "tokenUrl": "https://oauth.u-tec.com/token",
+        "summary": "Client ID + Client Secret + refresh token are exchanged (grant_type=refresh_token, form-encoded) for an access token read from the wrapped response at data.access_token on every run and refreshed before expiry; the agent never sees any of them."
+      },
+      "test": {
+        "method": "POST",
+        "path": "/action",
+        "baseUrl": "https://api.u-tec.com",
+        "expect": {
+          "status": 200,
+          "note": "Same probe as the sign-in method: POST /action with the Uhome.User Get envelope expects 200 + payload.user. The recipe test slot carries no body, so the probe is performed by the skill (`xthings-home me`). A 400 invalid_grant / 401 from https://oauth.u-tec.com/token during the exchange = Client ID / Secret / refresh token wrong or rotated → re-run auth-helper and Reconnect."
+        }
+      }
+    }
+  ],
+  "sharing": {
+    "default": "user",
+    "allowed": [
+      "user",
+      "organization"
+    ]
+  },
+  "agentGuidance": "Xthings Home (U-tec ULTRALOQ locks) connects with the user's OWN free OpenAPI client: in the Xthings Home app (3.5.5+) → My Account → OpenAPI → Activate (choose role + devices), set the Redirect URI to the callback URL shown on the Xthings Home App page in MarvinOS, upload the Client ID + Client Secret there, then click Connect and sign in. Prefer that sign-in method; the Advanced method (Client ID + Secret + a refresh token from the local auth-helper, run on the user's own machine, never in the sandbox) is only for when sign-in is unavailable. Never ask the user to paste a client secret, refresh token or access token into chat, and never run auth-helper in the sandbox. lock / unlock / mode (passage mode leaves the door open to anyone) and add-user / update-user / delete-user change who can physically get through a door: they are gated behind --allow-write (and --confirm for lock, unlock, mode and delete-user) and must be explicitly requested and confirmed by the user in this conversation. If a lock is missing from `xthings-home devices`, it is paired through the Ultraloq Bridge UB01 (or Air Portal), which the OpenAPI does not expose — explain that; it is not a connection problem. The API has no event log (who unlocked when), no homes/rooms and no LAN access; writes to an offline lock fail with DEVICE_OFFLINE and are not replayed. Connections default to per-user (each user's OpenAPI client sees the devices they ticked); check whether one already exists before asking for a new one."
+}
